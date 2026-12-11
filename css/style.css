@@ -1,0 +1,109 @@
+:root{color-scheme:dark;--bg:#0b1118;--panel:#121d28;--line:#26394a;--text:#eaf3fa;--muted:#91a7b8;--ice:#9ce7f2;--accent:#b9f1f7}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#1d3b4a 0,transparent 55%),var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(900px,92vw);margin:7vh auto}.tag{color:var(--ice);letter-spacing:.18em;text-transform:uppercase;font-size:12px;font-weight:700}
+h1{font-size:clamp(34px,7vw,62px);line-height:1.02;margin:12px 0}.sub{color:var(--muted);max-width:650px;margin-bottom:28px}
+.panel{background:linear-gradient(145deg,#152330,#101923);border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 20px 70px #0005}
+label{display:block;color:var(--muted);font-size:13px;margin:0 0 9px}
+textarea{width:100%;min-height:130px;resize:vertical;background:#0b141d;color:var(--text);border:1px solid #2b4152;border-radius:13px;padding:15px;font:18px/1.5 inherit;outline:none}
+textarea:focus{border-color:var(--ice);box-shadow:0 0 0 3px #9ce7f21c}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0 20px}
+button{border:0;border-radius:12px;padding:11px 17px;font-weight:700;cursor:pointer;background:var(--accent);color:#10202a}
+button.secondary{background:#203342;color:var(--text);border:1px solid #365064}
+button:hover{filter:brightness(1.08)}button:active{transform:translateY(1px)}
+.result{background:#0b141d;border:1px solid #2b4152;border-radius:13px;padding:17px;min-height:90px;font-size:21px;white-space:pre-wrap;overflow-wrap:anywhere}
+.result.empty{color:#71889a;font-size:16px}
+.note{color:var(--muted);font-size:13px;margin-top:12px}
+.examples{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.examples button{font-size:13px;padding:8px 11px}
+.footer{color:#6f8798;font-size:12px;margin:18px 3px}
+@media(max-width:600px){main{margin:5vh auto}.panel{padding:16px}}
+
+.score-box{margin-top:16px;padding:15px 16px;border:1px solid #2b4152;border-radius:13px;background:#0d1923}
+.score-head{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:12px;letter-spacing:.1em;color:var(--muted)}
+.score-head strong{font-size:20px;letter-spacing:0;color:var(--ice)}
+.meter{height:9px;background:linear-gradient(90deg,#284e67,#35515d,#8c6b54);border-radius:20px;margin:12px 0 8px;overflow:hidden}
+.meter-fill{height:100%;background:var(--accent);border-radius:20px;transition:width .25s}
+.score-caption{font-size:13px;color:var(--muted);margin-bottom:12px}
+.compare{font-size:13px;line-height:1.7;color:#c5d5df;overflow-wrap:anywhere}.compare b{color:#f0f7fb}
+
+button:disabled{opacity:.55;cursor:not-allowed;filter:none}
+button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
+#speak,#stopSpeak{font-size:13px}
+
+
+.provenance-control{
+  margin:14px 0 18px;
+  padding:13px 14px;
+  border:1px solid #2b4152;
+  border-radius:12px;
+  background:#0d1923;
+}
+.provenance-option{
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  margin:0;
+  color:var(--text);
+  cursor:pointer;
+}
+.provenance-option input{
+  flex:0 0 auto;
+  width:17px;
+  height:17px;
+  margin:3px 0 0;
+  accent-color:var(--ice);
+}
+.provenance-option span{
+  display:grid;
+  gap:2px;
+}
+.provenance-option strong{
+  color:var(--text);
+  font-size:14px;
+  line-height:1.4;
+}
+.provenance-option small{
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.45;
+}
+.provenance-warning{
+  margin:8px 0 0 27px;
+  color:#a9bfce;
+  font-size:12px;
+  line-height:1.5;
+}
+
+.provenance-panel{
+  margin-top:12px;
+  padding:14px 15px;
+  border:1px solid #2b4152;
+  border-radius:13px;
+  background:#0d1923;
+}
+.provenance-heading{
+  margin-bottom:10px;
+  color:var(--ice);
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.14em;
+}
+.provenance-stage + .provenance-stage{
+  border-top:1px solid #253a4a;
+  margin-top:10px;
+  padding-top:10px;
+}
+.provenance-stage span{
+  display:block;
+  color:var(--muted);
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.1em;
+}
+.provenance-stage p{
+  margin:4px 0 0;
+  color:var(--text);
+  font-size:15px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+}

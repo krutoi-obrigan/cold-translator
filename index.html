@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1118">
+<meta name="description" content="Шуточный холодный переводчик русского и английского текста.">
+<title>Холодный переводчик</title>
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+<main>
+  <div class="tag">EN / RU → ХОЛОДНЫЙ</div>
+  <h1>Холодный<br>переводчик</h1>
+  <p class="sub">Переводит русский и английский так, будто смысл слегка замёрз, а словарь иногда перепутал полки.</p>
+  <section class="panel">
+    <label for="source">ТЕКСТ НА РУССКОМ ИЛИ АНГЛИЙСКОМ</label>
+    <textarea id="source" placeholder="Например: bad string"></textarea>
+    <div class="provenance-control">
+      <label class="provenance-option" for="extendedMode">
+        <input type="checkbox" id="extendedMode">
+        <span>
+          <strong>Расширенный режим происхождения слов</strong>
+          <small>Показывать номера исходных слов и их частей в результате.</small>
+        </span>
+      </label>
+      <p class="provenance-warning">Соответствие приблизительное: переводчик может менять порядок слов, объединять их или терять метки. При сомнении будет показан знак ?.</p>
+    </div>
+    <div class="actions">
+      <button id="translate">Заморозить перевод</button>
+      <button class="secondary" id="clear">Очистить</button>
+    </div>
+    <label for="result">РЕЗУЛЬТАТ НА ХОЛОДНОМ</label>
+    <div id="result" class="result empty" role="status" aria-live="polite">Здесь появится что-нибудь вроде «плохая ниточка»…</div>
+    <section class="provenance-panel" id="provenancePanel" hidden aria-live="polite">
+      <div class="provenance-heading">ПУТЬ СЛОВ</div>
+      <div class="provenance-stage">
+        <span>ИСХОДНЫЙ ТЕКСТ</span>
+        <p id="provenanceSource"></p>
+      </div>
+      <div class="provenance-stage">
+        <span id="provenanceEnglishLabel">ПЕРЕВОД RU → EN</span>
+        <p id="provenanceEnglish"></p>
+      </div>
+      <div class="provenance-stage">
+        <span>ХОЛОДНАЯ ОБРАБОТКА EN → RU</span>
+        <p id="provenanceCold"></p>
+      </div>
+    </section>
+
+    <div class="actions" style="margin-bottom:0">
+      <button class="secondary" id="copy">Копировать перевод</button>
+      <button class="secondary" id="speak">🔊 Озвучить</button>
+      <button class="secondary" id="stopSpeak">■ Остановить</button>
+    </div>
+    <div id="score" class="score-box" role="status" aria-live="polite" hidden></div>
+    <div class="note">Работает с русским и английским. Оценка приблизительная: −50 — смысл максимально заморожен, +50 — почти сохранён. Лимит: 500 символов и 80 слов за раз. Разбиение слов проверяется по словарю.</div>
+  </section>
+  <div class="examples">
+    <button class="secondary" data-example="bad string">bad string</button>
+    <button class="secondary" data-example="butterfly">butterfly</button>
+    <button class="secondary" data-example="understand">understand</button>
+    <button class="secondary" data-example="cold coffee">cold coffee</button>
+    <button class="secondary" data-example="I miss you">I miss you</button>
+    <button class="secondary" data-example="I am winning a bet">I am winning a bet</button>
+    <button class="secondary" data-example="D:D">D:D</button>
+  </div>
+  <div class="footer">ОСТОРОЖНО: смысл может обледенеть.</div>
+</main>
+<script src="./js/app.js" defer></script>
+</body>
+</html>
