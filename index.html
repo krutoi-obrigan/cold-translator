@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#0b1118">
 <meta name="description" content="Шуточный холодный переводчик русского и английского текста.">
 <title>Холодный переводчик</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
@@ -19,12 +22,14 @@
     <div class="provenance-control">
       <label class="provenance-option" for="extendedMode">
         <input type="checkbox" id="extendedMode">
-        <span>
-          <strong>Расширенный режим происхождения слов</strong>
-          <small>Показывать номера исходных слов и их частей в результате.</small>
-        </span>
+        <span><strong>Расширенный перевод</strong></span>
       </label>
-      <p class="provenance-warning">Соответствие приблизительное: переводчик может менять порядок слов, объединять их или терять метки. При сомнении будет показан знак ?.</p>
+      <button class="provenance-info-toggle" id="provenanceInfoToggle" type="button"
+        aria-expanded="false" aria-controls="provenanceInfo">Пояснение <span aria-hidden="true">▾</span></button>
+      <div class="provenance-info" id="provenanceInfo" hidden>
+        <p>Показывать номера исходных слов и их частей в результате.</p>
+        <p>Соответствие приблизительное: переводчик может менять порядок слов, объединять их или терять метки. При сомнении будет показан знак ?.</p>
+      </div>
     </div>
     <div class="actions">
       <button id="translate">Заморозить перевод</button>
@@ -34,6 +39,7 @@
     <div id="result" class="result empty" role="status" aria-live="polite">Здесь появится что-нибудь вроде «плохая ниточка»…</div>
     <section class="provenance-panel" id="provenancePanel" hidden aria-live="polite">
       <div class="provenance-heading">ПУТЬ СЛОВ</div>
+      <div class="provenance-accuracy-warning" id="provenanceAccuracyWarning" hidden role="status">Возможный малоточный результат</div>
       <div class="provenance-stage">
         <span>ИСХОДНЫЙ ТЕКСТ</span>
         <p id="provenanceSource"></p>
@@ -52,8 +58,47 @@
       <button class="secondary" id="copy">Копировать перевод</button>
       <button class="secondary" id="speak">🔊 Озвучить</button>
       <button class="secondary" id="stopSpeak">■ Остановить</button>
+      <button class="secondary" id="createCard" disabled>Создать картинку из результата</button>
     </div>
     <div id="score" class="score-box" role="status" aria-live="polite" hidden></div>
+    <section class="photo-creator" id="photoCreator" hidden aria-label="Создание карточки">
+      <div class="photo-creator-heading">
+        <div>
+          <strong>Карточка холодного перевода</strong>
+          <p>Текст берётся из результата последнего перевода.</p>
+        </div>
+        <button class="secondary photo-close" id="closePhotoCreator" type="button">Закрыть</button>
+      </div>
+      <fieldset class="photo-style-field">
+        <legend>Стиль карточки</legend>
+        <div class="photo-style-options">
+          <label class="photo-style-option">
+            <input type="radio" name="photoStyle" value="default">
+            <span><strong>Обычный</strong><small>Спокойный ледяной дизайн</small></span>
+          </label>
+          <label class="photo-style-option">
+            <input type="radio" name="photoStyle" value="hype">
+            <span><strong>Хайповый</strong><small>Неон, бейджи и ледяные эмодзи</small></span>
+          </label>
+        </div>
+      </fieldset>
+      <label for="photoNote">Свой комментарий к карточке</label>
+      <input id="photoNote" class="photo-note-input" type="text" maxlength="60" placeholder="Необязательно, до 60 символов">
+      <div class="photo-counter"><span id="photoNoteCount">0</span>/60</div>
+      <div class="photo-preview-shell">
+        <p class="photo-placeholder" id="photoPlaceholder">Выбери стиль карточки, чтобы увидеть предпросмотр.</p>
+        <canvas id="photoCanvas" width="1080" height="1350" hidden aria-label="Предпросмотр карточки перевода"></canvas>
+      </div>
+      <div class="actions photo-actions">
+        <button id="downloadPhoto" type="button" disabled>Скачать фото</button>
+        <button class="secondary" id="sharePhoto" type="button" disabled>Поделиться</button>
+      </div>
+      <p class="photo-status" id="photoStatus" role="status" aria-live="polite"></p>
+    </section>
+    <div class="cache-tools">
+      <button class="secondary" id="clearTranslationCache" type="button">Сбросить кеш перевода</button>
+      <span class="cache-status" id="cacheStatus" role="status" aria-live="polite"></span>
+    </div>
     <div class="note">Работает с русским и английским. Оценка приблизительная: −50 — смысл максимально заморожен, +50 — почти сохранён. Лимит: 500 символов и 80 слов за раз. Разбиение слов проверяется по словарю.</div>
   </section>
   <div class="examples">

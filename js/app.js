@@ -16,11 +16,31 @@ const provenanceSource = $("#provenanceSource");
 const provenanceEnglish = $("#provenanceEnglish");
 const provenanceCold = $("#provenanceCold");
 const provenanceEnglishLabel = $("#provenanceEnglishLabel");
+const provenanceAccuracyWarning = $("#provenanceAccuracyWarning");
+const provenanceInfoToggle = $("#provenanceInfoToggle");
+const provenanceInfo = $("#provenanceInfo");
+const clearTranslationCacheBtn = $("#clearTranslationCache");
+const cacheStatus = $("#cacheStatus");
+const createCardBtn = $("#createCard");
+const photoCreator = $("#photoCreator");
+const closePhotoCreatorBtn = $("#closePhotoCreator");
+const photoNoteInput = $("#photoNote");
+const photoNoteCount = $("#photoNoteCount");
+const photoCanvas = $("#photoCanvas");
+const photoPlaceholder = $("#photoPlaceholder");
+const downloadPhotoBtn = $("#downloadPhoto");
+const sharePhotoBtn = $("#sharePhoto");
+const photoStatus = $("#photoStatus");
+const photoCtx = photoCanvas.getContext("2d");
+const photoStyleInputs = [...document.querySelectorAll('input[name="photoStyle"]')];
 const exampleButtons = [...document.querySelectorAll("[data-example]")];
 
 const MAX_CHARS = 500, MAX_WORDS = 80, CONCURRENCY = 3;
 const cache = new Map();
+let translationCacheEpoch = 0;
 let runId = 0, busy = false, successfulTranslation = "", successfulSpeechText = "";
+let successfulSourceText = "", successfulCardText = "";
+let photoSourceText = "", photoColdText = "";
 let activeControllers = new Set();
 let deterministicSeed = 0;
 
@@ -140,6 +160,8 @@ function setBusy(value) {
   clearBtn.disabled = false;
   exampleButtons.forEach(button => button.disabled = value);
   copyBtn.disabled = value || !successfulTranslation;
+  createCardBtn.disabled = value || !successfulTranslation;
+  clearTranslationCacheBtn.disabled = value;
 }
 async function request(url, timeout = 8000) {
   const controller = new AbortController();
@@ -179,12 +201,15 @@ async function fetchTranslation(text, from = "en", to = "ru") {
   if (!clean) return "";
   const key = `tr:${from}:${to}:${clean.toLowerCase()}`;
   if (cache.has(key)) return cache.get(key);
+  const cacheEpochAtStart = translationCacheEpoch;
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const value = await fetchTranslationOnce(clean, from, to);
       if (value) {
-        cache.set(key, Promise.resolve(value));
+        if (cacheEpochAtStart === translationCacheEpoch) {
+          cache.set(key, Promise.resolve(value));
+        }
         return value;
       }
     } catch (error) {
@@ -762,6 +787,15 @@ function escapeText(value) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char])
   );
 }
+function hasManyUnknownProvenanceMarkers(displayText) {
+  const text = String(displayText || "");
+  // Маркер неизвестного соответствия ставится сразу после слова.
+  // Одиночные вопросительные знаки (например, в конце вопроса) предупреждение не включают.
+  const unknownCount = (text.match(/[А-Яа-яЁёA-Za-z]\?(?=$|[\s),.;:!?])/g) || []).length;
+  const wordCount = (text.match(/[А-Яа-яЁёA-Za-z]+/g) || []).length;
+  return unknownCount >= 2 && wordCount > 0 && unknownCount / wordCount >= 0.25;
+}
+
 function showScore(real, cold, id) {
   if (id !== runId) return;
   const sim = similarity(real, cold);
@@ -784,9 +818,14 @@ function setError(message, id) {
   result.classList.remove("empty");
   scoreBox.hidden = true;
   if (provenancePanel) provenancePanel.hidden = true;
+  if (provenanceAccuracyWarning) provenanceAccuracyWarning.hidden = true;
   successfulTranslation = "";
   successfulSpeechText = "";
+  successfulSourceText = "";
+  successfulCardText = "";
   copyBtn.disabled = true;
+  createCardBtn.disabled = true;
+  closePhotoCreator();
 }
 async function run() {
   const value = source.value.trim();
@@ -795,9 +834,14 @@ async function run() {
     result.classList.add("empty");
     scoreBox.hidden = true;
     if (provenancePanel) provenancePanel.hidden = true;
+    if (provenanceAccuracyWarning) provenanceAccuracyWarning.hidden = true;
     successfulTranslation = "";
     successfulSpeechText = "";
+    successfulSourceText = "";
+    successfulCardText = "";
     copyBtn.disabled = true;
+    createCardBtn.disabled = true;
+    closePhotoCreator();
     return;
   }
   const wordCount = (value.match(/[A-Za-zА-Яа-яЁё0-9]+/g) || []).length;
@@ -811,9 +855,14 @@ async function run() {
   setBusy(true);
   successfulTranslation = "";
   successfulSpeechText = "";
+  successfulSourceText = "";
+  successfulCardText = "";
   copyBtn.disabled = true;
+  createCardBtn.disabled = true;
+  closePhotoCreator();
   scoreBox.hidden = true;
   if (provenancePanel) provenancePanel.hidden = true;
+  if (provenanceAccuracyWarning) provenanceAccuracyWarning.hidden = true;
   result.textContent = "Определяю язык и замораживаю перевод…";
   result.classList.remove("empty");
   try {
@@ -824,14 +873,16 @@ async function run() {
       : value;
     if (id !== runId) return;
 
-    let cold, coldForScore;
+    let cold, coldForScore, plainCardText;
     if (extended) {
       const tracked = await coldTranslateEnglishWithProvenance(english, language === "ru");
       cold = tracked.display;
       coldForScore = tracked.plain;
+      plainCardText = tracked.plain;
       provenanceSource.textContent = tracked.sourceStage;
       provenanceEnglish.textContent = tracked.englishStage;
       provenanceCold.textContent = tracked.display;
+      provenanceAccuracyWarning.hidden = !hasManyUnknownProvenanceMarkers(tracked.display);
       provenanceEnglishLabel.textContent = language === "ru"
         ? "ПЕРЕВОД RU → EN"
         : "АНГЛИЙСКИЙ ТЕКСТ ПОСЛЕ УДАЛЕНИЯ АРТИКЛЕЙ";
@@ -839,13 +890,18 @@ async function run() {
     } else {
       cold = await coldTranslateEnglish(english);
       coldForScore = cold;
+      plainCardText = cold;
       provenancePanel.hidden = true;
+      if (provenanceAccuracyWarning) provenanceAccuracyWarning.hidden = true;
     }
     if (id !== runId) return;
     result.textContent = cold;
     successfulTranslation = cold;
     successfulSpeechText = coldForScore;
+    successfulSourceText = value;
+    successfulCardText = plainCardText;
     copyBtn.disabled = false;
+    createCardBtn.disabled = false;
 
     let normal;
     if (language === "ru") normal = value;
@@ -876,12 +932,608 @@ clearBtn.addEventListener("click", () => {
   result.classList.add("empty");
   scoreBox.hidden = true;
   if (provenancePanel) provenancePanel.hidden = true;
+  if (provenanceAccuracyWarning) provenanceAccuracyWarning.hidden = true;
   successfulTranslation = "";
   successfulSpeechText = "";
+  successfulSourceText = "";
+  successfulCardText = "";
   copyBtn.disabled = true;
+  createCardBtn.disabled = true;
+  closePhotoCreator();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   source.focus();
 });
+/* -------------------------
+   Кеш и пояснение расширенного перевода
+-------------------------- */
+provenanceInfoToggle.addEventListener("click", () => {
+  const willOpen = provenanceInfo.hidden;
+  provenanceInfo.hidden = !willOpen;
+  provenanceInfoToggle.setAttribute("aria-expanded", String(willOpen));
+  provenanceInfoToggle.querySelector("span").textContent = willOpen ? "▴" : "▾";
+});
+
+clearTranslationCacheBtn.addEventListener("click", () => {
+  translationCacheEpoch++;
+  let removed = 0;
+  for (const key of [...cache.keys()]) {
+    if (key.startsWith("tr:")) {
+      cache.delete(key);
+      removed++;
+    }
+  }
+  cacheStatus.textContent = `Кеш переводов очищен (${removed}). Словарь и настройки не затронуты.`;
+});
+
+/* -------------------------
+   Генератор PNG-карточек
+   Только встроенный canvas, без API и дополнительных серверов.
+-------------------------- */
+const PHOTO_W = 1080;
+const PHOTO_LEFT = 76;
+const PHOTO_RIGHT = 1004;
+const PHOTO_CONTENT = PHOTO_RIGHT - PHOTO_LEFT;
+const PHOTO_FONT = '"Montserrat", system-ui, sans-serif';
+const PHOTO_GLYPHS = ["🥶", "❄️", "🧊", "⁉️"];
+
+function closePhotoCreator() {
+  if (!photoCreator) return;
+  photoCreator.hidden = true;
+  photoStatus.textContent = "";
+  photoCanvas.hidden = true;
+  photoPlaceholder.hidden = false;
+  downloadPhotoBtn.disabled = true;
+  sharePhotoBtn.disabled = true;
+  photoStyleInputs.forEach(input => { input.checked = false; });
+  photoSourceText = "";
+  photoColdText = "";
+}
+
+function photoWrapText(text, maxWidth, font) {
+  photoCtx.font = font;
+  const lines = [];
+  const sourceText = String(text || "").replace(/\r/g, "");
+
+  function splitLongWord(word) {
+    const parts = [];
+    let part = "";
+    for (const char of Array.from(word)) {
+      const test = part + char;
+      if (part && photoCtx.measureText(test).width > maxWidth) {
+        parts.push(part);
+        part = char;
+      } else {
+        part = test;
+      }
+    }
+    if (part) parts.push(part);
+    return parts;
+  }
+
+  for (const paragraph of sourceText.split("\n")) {
+    if (!paragraph.trim()) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    for (const word of paragraph.split(/\s+/)) {
+      if (photoCtx.measureText(word).width > maxWidth) {
+        if (line) {
+          lines.push(line);
+          line = "";
+        }
+        const parts = splitLongWord(word);
+        if (parts.length > 1) lines.push(...parts.slice(0, -1));
+        line = parts[parts.length - 1] || "";
+        continue;
+      }
+      const candidate = line ? `${line} ${word}` : word;
+      if (line && photoCtx.measureText(candidate).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    if (line) lines.push(line);
+  }
+  return lines.length ? lines : [""];
+}
+
+function photoRoundRect(x, y, width, height, radius) {
+  photoCtx.beginPath();
+  if (typeof photoCtx.roundRect === "function") {
+    photoCtx.roundRect(x, y, width, height, radius);
+  } else {
+    const r = Math.min(radius, width / 2, height / 2);
+    photoCtx.moveTo(x + r, y);
+    photoCtx.lineTo(x + width - r, y);
+    photoCtx.quadraticCurveTo(x + width, y, x + width, y + r);
+    photoCtx.lineTo(x + width, y + height - r);
+    photoCtx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    photoCtx.lineTo(x + r, y + height);
+    photoCtx.quadraticCurveTo(x, y + height, x, y + height - r);
+    photoCtx.lineTo(x, y + r);
+    photoCtx.quadraticCurveTo(x, y, x + r, y);
+    photoCtx.closePath();
+  }
+}
+
+function photoPath(points) {
+  photoCtx.beginPath();
+  photoCtx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) {
+    photoCtx.lineTo(points[i][0], points[i][1]);
+  }
+  photoCtx.closePath();
+}
+
+function photoLine(points, color, width = 3) {
+  photoCtx.beginPath();
+  photoCtx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) {
+    photoCtx.lineTo(points[i][0], points[i][1]);
+  }
+  photoCtx.strokeStyle = color;
+  photoCtx.lineWidth = width;
+  photoCtx.lineCap = "round";
+  photoCtx.lineJoin = "round";
+  photoCtx.stroke();
+}
+
+function photoBlob() {
+  return new Promise((resolve, reject) => {
+    photoCanvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error("PNG export failed"));
+    }, "image/png");
+  });
+}
+
+function drawDefaultPhoto(sourceText, coldText, noteText) {
+  const sourceFont = `600 43px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const coldFont = `600 43px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const noteFont = `500 31px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const sourceLines = photoWrapText(sourceText, PHOTO_CONTENT - 64, sourceFont);
+  const coldLines = photoWrapText(coldText, PHOTO_CONTENT - 64, coldFont);
+  const noteLines = noteText ? photoWrapText(noteText, PHOTO_CONTENT - 64, noteFont) : [];
+  const lineHeight = 61;
+  const sourceH = 30 + 34 + 20 + sourceLines.length * lineHeight + 30;
+  const coldH = 30 + 34 + 20 + coldLines.length * lineHeight + 30;
+  const noteH = noteText ? 30 + 34 + 16 + noteLines.length * 45 + 26 : 0;
+  const sourceY = 204;
+  const coldY = sourceY + sourceH + 28;
+  const noteY = coldY + coldH + 28;
+  const footerY = noteText ? noteY + noteH + 24 : coldY + coldH + 34;
+  const height = Math.max(760, footerY + 135);
+
+  photoCanvas.width = PHOTO_W;
+  photoCanvas.height = height;
+
+  const gradient = photoCtx.createLinearGradient(0, 0, PHOTO_W, height);
+  gradient.addColorStop(0, "#10263d");
+  gradient.addColorStop(0.55, "#142c45");
+  gradient.addColorStop(1, "#0a1729");
+  photoCtx.fillStyle = gradient;
+  photoCtx.fillRect(0, 0, PHOTO_W, height);
+
+  const glow = photoCtx.createRadialGradient(930, 80, 10, 930, 80, 430);
+  glow.addColorStop(0, "#75cff533");
+  glow.addColorStop(1, "#75cff500");
+  photoCtx.fillStyle = glow;
+  photoCtx.fillRect(500, 0, 580, 500);
+
+  photoCtx.fillStyle = "#d8f4ff";
+  photoCtx.font = '800 43px system-ui, -apple-system, "Segoe UI", sans-serif';
+  photoCtx.textAlign = "left";
+  photoCtx.textBaseline = "alphabetic";
+  photoCtx.fillText("🥶 ХОЛОДНЫЙ ПЕРЕВОДЧИК", PHOTO_LEFT, 131);
+  photoCtx.fillStyle = "#8ebbd5";
+  photoCtx.font = '500 20px system-ui, -apple-system, "Segoe UI", sans-serif';
+  photoCtx.fillText("Лаборатория буквального непонимания", PHOTO_LEFT + 2, 167);
+
+  function section(title, lines, y, color, font) {
+    const h = title === "ПРИМЕЧАНИЕ"
+      ? 30 + 34 + 16 + lines.length * 45 + 26
+      : 30 + 34 + 20 + lines.length * lineHeight + 30;
+    photoCtx.fillStyle = "#0a1a2cbb";
+    photoRoundRect(PHOTO_LEFT, y, PHOTO_CONTENT, h, 25);
+    photoCtx.fill();
+    photoCtx.strokeStyle = "#9bdcf544";
+    photoCtx.lineWidth = 2;
+    photoCtx.stroke();
+    photoCtx.fillStyle = color;
+    photoCtx.font = '750 25px system-ui, -apple-system, "Segoe UI", sans-serif';
+    photoCtx.textAlign = "left";
+    photoCtx.fillText(title, PHOTO_LEFT + 32, y + 55);
+    photoCtx.fillStyle = "#f0f8ff";
+    photoCtx.font = font;
+    photoCtx.textBaseline = "alphabetic";
+    const lh = title === "ПРИМЕЧАНИЕ" ? 45 : lineHeight;
+    const firstBaseline = title === "ПРИМЕЧАНИЕ" ? y + 111 : y + 30 + 34 + 20 + 43;
+    lines.forEach((line, index) => {
+      photoCtx.fillText(line, PHOTO_LEFT + 32, firstBaseline + index * lh);
+    });
+  }
+
+  section("ИСХОДНЫЙ ТЕКСТ", sourceLines, sourceY, "#8edcff", sourceFont);
+  section("ХОЛОДНЫЙ ПЕРЕВОД", coldLines, coldY, "#b9e8ff", coldFont);
+  if (noteText) section("NOTE", noteLines, noteY, "#91cce9", noteFont);
+
+  photoLine([[PHOTO_LEFT, footerY], [PHOTO_W - PHOTO_LEFT, footerY]], "#a0d8f566", 2);
+  photoCtx.textBaseline = "alphabetic";
+  photoCtx.textAlign = "left";
+  photoCtx.fillStyle = "#a9c8dc";
+  photoCtx.font = '600 22px system-ui, -apple-system, "Segoe UI", sans-serif';
+  photoCtx.fillText("krutoi-obrigan.github.io/cold-translator", PHOTO_LEFT, footerY + 53);
+  photoCtx.fillText("t.me/krutka_32", PHOTO_LEFT, footerY + 88);
+  photoCtx.textAlign = "right";
+  photoCtx.fillStyle = "#b4dcf0";
+  photoCtx.font = '700 19px system-ui, -apple-system, "Segoe UI", sans-serif';
+  photoCtx.fillText("COLD TRANSLATOR", PHOTO_W - PHOTO_LEFT, footerY + 88);
+}
+
+function hypeFontSize(text, baseSize) {
+  const length = String(text || "").length;
+  if (length <= 300) return baseSize;
+  const reduction = Math.min(6, 3 + Math.floor((length - 301) / 70) * 2);
+  return Math.max(baseSize - 9, baseSize - reduction);
+}
+
+function hypeBadge(text, x, y, angle, fill, textColor) {
+  photoCtx.save();
+  photoCtx.translate(x, y);
+  photoCtx.rotate(angle);
+  photoCtx.font = `800 23px ${PHOTO_FONT}`;
+  photoCtx.textAlign = "center";
+  photoCtx.textBaseline = "middle";
+  const width = photoCtx.measureText(text).width + 44;
+  const height = 48;
+  photoCtx.shadowColor = fill;
+  photoCtx.shadowBlur = 22;
+  photoCtx.fillStyle = fill;
+  photoRoundRect(-width / 2, -height / 2, width, height, 10);
+  photoCtx.fill();
+  photoCtx.shadowBlur = 0;
+  photoCtx.strokeStyle = "#ffffff99";
+  photoCtx.lineWidth = 1.5;
+  photoCtx.stroke();
+  photoCtx.fillStyle = textColor;
+  photoCtx.fillText(text, 0, 1);
+  photoCtx.restore();
+}
+
+function hypeBackground(height) {
+  const gradient = photoCtx.createLinearGradient(0, 0, PHOTO_W, height);
+  gradient.addColorStop(0, "#04111f");
+  gradient.addColorStop(0.45, "#08243b");
+  gradient.addColorStop(0.78, "#111638");
+  gradient.addColorStop(1, "#040914");
+  photoCtx.fillStyle = gradient;
+  photoCtx.fillRect(0, 0, PHOTO_W, height);
+
+  const glow = photoCtx.createRadialGradient(780, 390, 10, 780, 390, 820);
+  glow.addColorStop(0, "#00bce52a");
+  glow.addColorStop(1, "#00bce500");
+  photoCtx.fillStyle = glow;
+  photoCtx.fillRect(0, 0, PHOTO_W, height);
+
+  let seed = 49271;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let index = 0; index < 48; index++) {
+    photoCtx.save();
+    photoCtx.translate(rand() * PHOTO_W, rand() * height);
+    photoCtx.rotate((rand() - 0.5) * 1.1);
+    photoCtx.globalAlpha = 0.055 + rand() * 0.055;
+    photoCtx.font = `${25 + rand() * 74}px system-ui, sans-serif`;
+    photoCtx.textAlign = "center";
+    photoCtx.textBaseline = "middle";
+    photoCtx.fillText(PHOTO_GLYPHS[Math.floor(rand() * PHOTO_GLYPHS.length)], 0, 0);
+    photoCtx.restore();
+  }
+}
+
+function hypeHeader() {
+  photoCtx.fillStyle = "#effbff";
+  photoCtx.textAlign = "center";
+  photoCtx.textBaseline = "middle";
+  photoCtx.font = `800 48px ${PHOTO_FONT}`;
+  photoCtx.shadowColor = "#00e5ff88";
+  photoCtx.shadowBlur = 22;
+  photoCtx.fillText("🥶 ХОЛОДНЫЙ ПЕРЕВОДЧИК", PHOTO_W / 2, 75);
+  photoCtx.shadowBlur = 0;
+  photoLine([[0,137],[260,137],[540,133],[820,137],[1080,137]], "#a5efffbb", 3);
+  photoLine([[0,144],[280,144],[560,140],[840,144],[1080,144]], "#38bdf866", 1.5);
+}
+
+function hypeSourceBlock(text, y) {
+  const fontSize = hypeFontSize(text, 39);
+  const longText = String(text).length > 300;
+  const font = `600 ${fontSize}px ${PHOTO_FONT}`;
+  const lineHeight = Math.round(fontSize * 1.48);
+  const maxWidth = PHOTO_CONTENT - (longText ? 220 : 168);
+  const lines = photoWrapText(text, maxWidth, font);
+  const height = Math.max(210, lines.length * lineHeight + (longText ? 205 : 100));
+  const x = PHOTO_LEFT, width = PHOTO_CONTENT, cut = 112;
+
+  photoCtx.save();
+  photoCtx.translate(x + width / 2, y + height / 2);
+  photoCtx.rotate(-0.25 * Math.PI / 180);
+  photoCtx.translate(-width / 2, -height / 2);
+  const points = [[cut,0],[width-18,0],[width,20],[width-5,height-18],[width-25,height],[18,height],[0,height-18],[0,cut]];
+  photoCtx.shadowColor = "#ffb80088";
+  photoCtx.shadowBlur = 30;
+  photoCtx.fillStyle = "#1d2a35";
+  photoPath(points);
+  photoCtx.fill();
+  photoCtx.shadowColor = "transparent";
+  photoCtx.strokeStyle = "#FFD000";
+  photoCtx.lineWidth = 6;
+  photoCtx.stroke();
+  photoLine([[cut+8,12],[width-30,12],[width-12,32]], "#fff0a055", 1.5);
+
+  photoCtx.save();
+  photoPath(points);
+  photoCtx.clip();
+  photoCtx.fillStyle = "#f8fbff";
+  photoCtx.font = font;
+  photoCtx.textBaseline = "middle";
+  photoCtx.textAlign = longText ? "left" : "center";
+  const contentTop = longText ? 158 : 80;
+  const contentBottom = height - 34;
+  const usedHeight = lines.length * lineHeight;
+  const firstY = contentTop + Math.max(0, (contentBottom - contentTop - usedHeight) / 2) + lineHeight / 2;
+  const textX = longText ? 142 : width / 2 + 20;
+  lines.forEach((line, index) => photoCtx.fillText(line, textX, firstY + index * lineHeight, maxWidth));
+  photoCtx.restore();
+  photoCtx.restore();
+
+  hypeBadge("ИСХОДНЫЙ ТЕКСТ", x + 72, y + 40, -Math.PI / 4, "#FFD000", "#17202a");
+  return y + height;
+}
+
+function hypeArrow(fromY, toY) {
+  const x = PHOTO_W / 2;
+  const bottom = toY - 13;
+  photoLine([[x, fromY + 9],[x,bottom-20]], "#00e5ff", 7);
+  photoLine([[x-19,bottom-38],[x,bottom-13],[x+19,bottom-38]], "#baf8ff", 7);
+}
+
+function hypeColdBlock(text, y) {
+  const fontSize = hypeFontSize(text, 47);
+  const longText = String(text).length > 300;
+  const font = `700 ${fontSize}px ${PHOTO_FONT}`;
+  const lineHeight = Math.round(fontSize * 1.46);
+  const maxWidth = PHOTO_CONTENT - (longText ? 220 : 168);
+  const lines = photoWrapText(text, maxWidth, font);
+  const height = Math.max(220, lines.length * lineHeight + (longText ? 205 : 104));
+  const x = PHOTO_LEFT, width = PHOTO_CONTENT, cut = 116;
+
+  photoCtx.save();
+  photoCtx.translate(x + width / 2, y + height / 2);
+  photoCtx.rotate(0.25 * Math.PI / 180);
+  photoCtx.translate(-width / 2, -height / 2);
+  const points = [[0,20],[20,0],[width-cut,0],[width,cut],[width,height-18],[width-20,height],[18,height],[0,height-18]];
+  photoCtx.shadowColor = "#00e5ff99";
+  photoCtx.shadowBlur = 34;
+  photoCtx.fillStyle = "#0d3049";
+  photoPath(points);
+  photoCtx.fill();
+  photoCtx.shadowColor = "transparent";
+  photoCtx.strokeStyle = "#00E5FF";
+  photoCtx.lineWidth = 6;
+  photoCtx.stroke();
+  photoLine([[20,30],[width-cut-8,12],[width-18,cut+8]], "#baf8ff77", 1.5);
+
+  photoCtx.save();
+  photoPath(points);
+  photoCtx.clip();
+  photoCtx.fillStyle = "#f3fdff";
+  photoCtx.font = font;
+  photoCtx.textBaseline = "middle";
+  photoCtx.textAlign = longText ? "left" : "center";
+  const contentTop = longText ? 158 : 80;
+  const contentBottom = height - 36;
+  const usedHeight = lines.length * lineHeight;
+  const firstY = contentTop + Math.max(0, (contentBottom - contentTop - usedHeight) / 2) + lineHeight / 2;
+  const textX = longText ? 122 : width / 2 - 20;
+  lines.forEach((line, index) => photoCtx.fillText(line, textX, firstY + index * lineHeight, maxWidth));
+  photoCtx.restore();
+  photoLine([[width-76,24],[width-53,45],[width-32,27]], "#baf8ffbb", 3);
+  photoCtx.restore();
+
+  hypeBadge("COLD 🥶 ПЕРЕВОД", x + width - 72, y + 44, Math.PI / 4, "#00E5FF", "#05202c");
+  return y + height;
+}
+
+function hypeNoteBlock(text, y) {
+  const font = `600 31px ${PHOTO_FONT}`;
+  const lineHeight = 46;
+  const lines = photoWrapText(text, PHOTO_CONTENT - 140, font);
+  const width = PHOTO_CONTENT - 54;
+  const x = (PHOTO_W - width) / 2;
+  const height = Math.max(172, lines.length * lineHeight + 112);
+
+  photoCtx.save();
+  photoCtx.translate(PHOTO_W / 2, y + height / 2);
+  photoCtx.rotate(-0.15 * Math.PI / 180);
+  photoCtx.translate(-width / 2, -height / 2);
+  const points = [[18,12],[width-20,0],[width,height-20],[width-24,height],[0,height-12]];
+  photoCtx.shadowColor = "#ffb80088";
+  photoCtx.shadowBlur = 28;
+  photoCtx.fillStyle = "#242b32";
+  photoPath(points);
+  photoCtx.fill();
+  photoCtx.shadowColor = "transparent";
+  photoCtx.strokeStyle = "#FFD000";
+  photoCtx.lineWidth = 5;
+  photoCtx.stroke();
+  photoCtx.fillStyle = "#f7fbff";
+  photoCtx.textAlign = "center";
+  photoCtx.textBaseline = "middle";
+  photoCtx.font = font;
+  const firstY = height / 2 - lines.length * lineHeight / 2 + lineHeight / 2 + 15;
+  lines.forEach((line, index) => photoCtx.fillText(line, width / 2, firstY + index * lineHeight, width - 140));
+  photoCtx.restore();
+
+  // Плашка NOTE остаётся, диагональная выноска удалена.
+  hypeBadge("NOTE", PHOTO_W / 2, y + 22, 0, "#FFB800", "#20232a");
+  return y + height;
+}
+
+function hypeFooter(y) {
+  photoLine([[0,y],[280,y+2],[560,y-2],[820,y+1],[1080,y-1]], "#8beaffaa", 3);
+  photoCtx.textAlign = "left";
+  photoCtx.textBaseline = "alphabetic";
+  photoCtx.fillStyle = "#e0f5ff";
+  photoCtx.font = `600 21px ${PHOTO_FONT}`;
+  photoCtx.fillText("krutoi-obrigan.github.io/cold-translator", 50, y + 54);
+  photoCtx.fillStyle = "#79dfff";
+  photoCtx.fillText("t.me/krutka_32", 50, y + 96);
+  photoCtx.textAlign = "right";
+  photoCtx.fillStyle = "#b8f1ff";
+  photoCtx.font = `800 28px ${PHOTO_FONT}`;
+  photoCtx.fillText("cold translate", 1030, y + 78);
+}
+
+function drawHypePhoto(sourceText, coldText, noteText) {
+  const sourceFontSize = hypeFontSize(sourceText, 39);
+  const sourceLong = String(sourceText).length > 300;
+  const sourceLines = photoWrapText(sourceText, PHOTO_CONTENT - (sourceLong ? 220 : 168), `600 ${sourceFontSize}px ${PHOTO_FONT}`);
+  const sourceLineHeight = Math.round(sourceFontSize * 1.48);
+  const sourceHeight = Math.max(210, sourceLines.length * sourceLineHeight + (sourceLong ? 205 : 100));
+
+  const coldFontSize = hypeFontSize(coldText, 47);
+  const coldLong = String(coldText).length > 300;
+  const coldLines = photoWrapText(coldText, PHOTO_CONTENT - (coldLong ? 220 : 168), `700 ${coldFontSize}px ${PHOTO_FONT}`);
+  const coldLineHeight = Math.round(coldFontSize * 1.46);
+  const coldHeight = Math.max(220, coldLines.length * coldLineHeight + (coldLong ? 205 : 104));
+
+  const noteLines = noteText ? photoWrapText(noteText, PHOTO_CONTENT - 140, `600 31px ${PHOTO_FONT}`) : [];
+  const noteHeight = noteText ? Math.max(172, noteLines.length * 46 + 112) : 0;
+  const sourceY = 208;
+  const coldY = sourceY + sourceHeight + 76;
+  const noteY = coldY + coldHeight + 62;
+  const contentBottom = noteText ? noteY + noteHeight : coldY + coldHeight;
+  const height = Math.max(1350, Math.ceil(contentBottom + 42 + 152));
+  const footerY = height - 152;
+
+  photoCanvas.width = PHOTO_W;
+  photoCanvas.height = height;
+  hypeBackground(height);
+  hypeHeader();
+  const bottomSource = hypeSourceBlock(sourceText, sourceY);
+  hypeArrow(bottomSource, coldY);
+  const bottomCold = hypeColdBlock(coldText, coldY);
+  if (noteText) hypeNoteBlock(noteText, bottomCold + 62);
+  hypeFooter(footerY);
+}
+
+async function renderPhotoCard() {
+  const selectedStyle = photoStyleInputs.find(input => input.checked)?.value || "";
+  if (!selectedStyle || !photoSourceText || !photoColdText) {
+    photoCanvas.hidden = true;
+    photoPlaceholder.hidden = false;
+    downloadPhotoBtn.disabled = true;
+    sharePhotoBtn.disabled = true;
+    return;
+  }
+
+  try {
+    if (document.fonts?.load) {
+      await Promise.all([
+        document.fonts.load('600 40px "Montserrat"'),
+        document.fonts.load('700 48px "Montserrat"'),
+        document.fonts.load('800 48px "Montserrat"')
+      ]);
+    }
+    if (document.fonts?.ready) await document.fonts.ready;
+  } catch {
+    // Canvas остаётся работоспособным с системным шрифтом, если веб-шрифт недоступен.
+  }
+
+  const currentStyle = photoStyleInputs.find(input => input.checked)?.value || "";
+  if (photoCreator.hidden || currentStyle !== selectedStyle || !photoSourceText || !photoColdText) return;
+
+  const noteText = photoNoteInput.value.trim();
+  if (selectedStyle === "hype") drawHypePhoto(photoSourceText, photoColdText, noteText);
+  else drawDefaultPhoto(photoSourceText, photoColdText, noteText);
+
+  photoCanvas.hidden = false;
+  photoPlaceholder.hidden = true;
+  downloadPhotoBtn.disabled = false;
+  sharePhotoBtn.disabled = false;
+  photoStatus.textContent = "";
+}
+
+createCardBtn.addEventListener("click", () => {
+  if (!successfulSourceText || !successfulCardText || busy) return;
+  photoSourceText = successfulSourceText;
+  photoColdText = successfulCardText;
+  photoCreator.hidden = false;
+  photoStyleInputs.forEach(input => { input.checked = false; });
+  photoCanvas.hidden = true;
+  photoPlaceholder.hidden = false;
+  downloadPhotoBtn.disabled = true;
+  sharePhotoBtn.disabled = true;
+  photoStatus.textContent = "";
+  photoNoteCount.textContent = photoNoteInput.value.length;
+  renderPhotoCard();
+  photoCreator.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+closePhotoCreatorBtn.addEventListener("click", closePhotoCreator);
+photoStyleInputs.forEach(input => input.addEventListener("change", renderPhotoCard));
+photoNoteInput.addEventListener("input", () => {
+  photoNoteCount.textContent = photoNoteInput.value.length;
+  if (!photoCreator.hidden) renderPhotoCard();
+});
+
+downloadPhotoBtn.addEventListener("click", async () => {
+  if (downloadPhotoBtn.disabled || photoCanvas.hidden) return;
+  photoStatus.textContent = "";
+  try {
+    const blob = await photoBlob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cold-card.png";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    photoStatus.textContent = "Изображение сохранено.";
+  } catch {
+    photoStatus.textContent = "Не удалось сохранить PNG.";
+  }
+});
+
+sharePhotoBtn.addEventListener("click", async () => {
+  if (sharePhotoBtn.disabled || photoCanvas.hidden) return;
+  photoStatus.textContent = "";
+  try {
+    const blob = await photoBlob();
+    const file = new File([blob], "cold-card.png", { type: "image/png" });
+    if (!navigator.share || !navigator.canShare || !navigator.canShare({ files: [file] })) {
+      photoStatus.textContent = "Системная отправка PNG не поддерживается этим браузером. Используй «Скачать фото».";
+      return;
+    }
+    await navigator.share({
+      files: [file],
+      title: "Холодный переводчик",
+      text: "Карточка холодного перевода"
+    });
+    photoStatus.textContent = "Меню «Поделиться» открыто.";
+  } catch (error) {
+    photoStatus.textContent = error?.name === "AbortError"
+      ? "Отправка отменена."
+      : "Не удалось открыть меню отправки.";
+  }
+});
+
 copyBtn.addEventListener("click", async () => {
   if (!successfulTranslation || busy) return;
   try {

@@ -107,3 +107,50 @@ button:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
   overflow-wrap:anywhere;
   white-space:pre-wrap;
 }
+
+
+/* Пояснение к расширенному переводу: сворачивается отдельно от чекбокса. */
+.provenance-info-toggle{
+  display:inline-flex;align-items:center;gap:8px;margin:9px 0 0 27px;padding:5px 0;
+  border:0;background:transparent;color:var(--ice);font-size:12px;font-weight:700;cursor:pointer
+}
+.provenance-info-toggle:hover{text-decoration:underline}
+.provenance-info{margin:5px 0 0 27px;padding:9px 11px;border-left:2px solid #54778e;color:#a9bfce;font-size:12px;line-height:1.55}
+.provenance-info p{margin:0 0 7px}.provenance-info p:last-child{margin-bottom:0}
+.provenance-accuracy-warning{margin:4px 0 12px;padding:9px 11px;border:1px solid #b98c3f66;border-radius:9px;background:#60451d33;color:#ffd98b;font-size:12px;font-weight:700}
+
+/* Генератор карточек встроен в интерфейс переводчика. */
+#createCard{white-space:normal}
+.photo-creator{margin-top:18px;padding:17px;border:1px solid #35516d;border-radius:17px;background:linear-gradient(145deg,#102438,#0b1725);box-shadow:0 14px 36px #0003}
+.photo-creator-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+.photo-creator-heading strong{font-size:17px;color:var(--text)}
+.photo-creator-heading p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.photo-close{padding:7px 11px;font-size:12px}
+.photo-style-field{margin:0 0 16px;padding:0;border:0;min-width:0}
+.photo-style-field legend{margin-bottom:8px;color:var(--muted);font-size:13px;font-weight:700}
+.photo-style-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.photo-style-option{display:flex;align-items:center;gap:10px;margin:0;padding:12px;border:1px solid #365064;border-radius:12px;background:#0b1927;color:var(--text);cursor:pointer}
+.photo-style-option:has(input:checked){border-color:var(--ice);background:#173449;box-shadow:0 0 0 2px #9ce7f222}
+.photo-style-option input{flex:0 0 auto;width:18px;height:18px;margin:0;accent-color:var(--ice)}
+.photo-style-option span{display:grid;gap:2px}
+.photo-style-option strong{font-size:13px}
+.photo-style-option small{font-size:11px;color:var(--muted);font-weight:400}
+.photo-creator>label{margin-bottom:7px}
+.photo-note-input{width:100%;padding:11px 12px;border:1px solid #45627e;border-radius:10px;background:#0b192a;color:var(--text);font:inherit;outline:none}
+.photo-note-input:focus{border-color:var(--ice);box-shadow:0 0 0 3px #9ce7f21c}
+.photo-counter{text-align:right;margin-top:3px;color:var(--muted);font-size:11px}
+.photo-preview-shell{margin-top:12px;padding:9px;border:1px solid #2e4a60;border-radius:13px;background:#050b14;overflow:hidden}
+.photo-preview-shell canvas{display:block;width:100%;height:auto;border-radius:7px}
+.photo-placeholder{min-height:180px;display:grid;place-items:center;margin:0;padding:24px;text-align:center;color:#8da9bb;font-size:14px}
+.photo-actions{margin:13px 0 4px}
+.photo-status{min-height:18px;margin:5px 0 0;color:var(--muted);font-size:12px}
+.cache-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:13px}
+.cache-tools button{padding:8px 12px;font-size:12px}
+.cache-status{font-size:12px;color:var(--muted)}
+
+@media(max-width:600px){
+  .photo-creator{padding:13px}
+  .photo-style-options{grid-template-columns:1fr}
+  .photo-creator-heading{align-items:center}
+  #createCard{width:100%}
+}
